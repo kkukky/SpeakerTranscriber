@@ -1,0 +1,33 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: pyinstaller --noconfirm --onefile --windowed --name SpeakerTranscriber --add-data "ui.html;." --collect-all sherpa_onnx --collect-all imageio_ffmpeg app.py
+      - run: python tests/smoke.py "$PWD/dist/SpeakerTranscriber.exe"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpeakerTranscriber
+          path: dist/SpeakerTranscriber.exe
+      - name: Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest dist/SpeakerTranscriber.exe --target "$GITHUB_SHA" --title "화자별 받아쓰기" --notes "SpeakerTranscriber.exe를 내려받아 실행하세요."

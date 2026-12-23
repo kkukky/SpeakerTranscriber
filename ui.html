@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>화자별 받아쓰기</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#1c2230;--sub:#667085;--line:#e3e6ec;--ac:#2f5bd0;--warn:#fff0b8;--ok:#d5f2df}
+@media(prefers-color-scheme:dark){:root{--bg:#12151c;--card:#1b1f29;--ink:#e8ebf2;--sub:#9aa3b5;--line:#2c3240;--ac:#7c9dff;--warn:#5c4a0c;--ok:#1d4a2f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,"Malgun Gothic",sans-serif}
+main{max-width:980px;margin:auto;padding:20px 14px 60px}
+h1{font-size:21px;margin:0}h2{font-size:15px;margin:0 0 10px}
+.sub{color:var(--sub);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px}
+button,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 11px}
+button{cursor:pointer}button.p{background:var(--ac);border-color:var(--ac);color:#fff}button:disabled{opacity:.4;cursor:default}
+[hidden]{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<main>
+<h1>화자별 받아쓰기</h1>
+<div class="sub">파일은 이 PC 안에서만 처리합니다. 처음 분석할 때는 모델(약 370MB)을 내려받느라 인터넷이 필요합니다.</div>
+
+<style>#drop{border:2px dashed var(--line);border-radius:10px;padding:26px;text-align:center}#drop.on{border-color:var(--ac)}progress{width:100%;height:10px;accent-color:var(--ac)}</style>
+<section class="card">
+<h2>1. 파일 올리기</h2>
+<div id="drop">
+<div>음성·영상 파일을 끌어다 놓거나 선택하세요</div>
+<div class="row" style="justify-content:center;margin-top:10px"><input type="file" id="file" accept="audio/*,video/*"></div>
+</div>
+<div class="row" style="margin-top:12px;gap:16px">
+<label>대화 인원 <input id="count" type="number" min="1" max="10" inputmode="numeric" placeholder="자동" style="width:80px"> 명</label>
+</div>
+<div class="sub">인원은 화자를 나누는 데 참고합니다. 모르면 비워 두세요.</div>
+<style>.words{display:grid;gap:8px;margin-top:14px}.words label{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:8px}.words input{width:100%;min-width:0}</style>
+<div class="words">
+<div><b>자주 나오는 단어</b> <span class="sub">(선택, 쉼표로 구분)</span></div>
+<label>이름<input id="w-name" placeholder="예: 김민수, 서지훈, 박서연"></label>
+<label>직함<input id="w-title" placeholder="예: 지점장님, 팀장님, 고객님"></label>
+<label>상품명<input id="w-product" placeholder="예: 든든건강보험, 행복연금"></label>
+</div>
+<div class="row" style="margin-top:10px"><b id="fname" class="sub">선택한 파일 없음</b><button class="p" id="go" disabled style="margin-left:auto">분석 시작</button></div>
+<div id="prog" hidden><progress id="bar" max="100" value="0"></progress><div class="sub" id="step"></div></div>
+</section>
+
+<div id="result" hidden>
+<style>.spk{display:flex;gap:8px;align-items:center}.dot{width:11px;height:11px;border-radius:50%;flex:none}.spk input{width:150px}</style>
+<section class="card">
+<h2>2. 화자 이름 입력</h2>
+<div class="row" id="speakers" style="gap:16px"></div>
+</section>
+
+<style>.sus{border-bottom:1px solid var(--line);padding:8px 0}.sus input,#find,#rep{width:130px}mark{background:var(--warn);color:inherit;border-radius:4px;padding:0 3px;cursor:pointer}mark.f{background:var(--ok);cursor:default}</style>
+<section class="card">
+<h2>3. 잘못된 호칭 고치기</h2>
+<div id="suspects"></div>
+<div class="row" style="margin-top:12px"><span class="sub">직접 찾기</span><input id="find" placeholder="잘못된 말"> → <input id="rep" placeholder="바른 말"><button id="manual">모두 바꾸기</button><button id="undo" disabled>되돌리기</button></div>
+<div class="sub" id="msg" role="status"></div>
+</section>
+
+<style>#pop{background:var(--bg);border-radius:8px;padding:10px;margin:6px 0}.ln{padding:9px 0;border-bottom:1px solid var(--line)}.who{font-weight:700;overflow-wrap:anywhere}.g{display:grid;grid-template-columns:62px 72px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}.g.one{grid-template-columns:62px 72px minmax(0,1fr)}.tx{min-width:0;overflow-wrap:anywhere}.play{white-space:nowrap}#pop{grid-column:1/-1}.heads{font-weight:700;font-size:13px;color:var(--sub);border-bottom:2px solid var(--line);padding-bottom:4px}@media(max-width:560px){.g{grid-template-columns:54px 40px minmax(0,1fr) minmax(0,1fr);gap:6px;font-size:13px}.g.one{grid-template-columns:54px 40px minmax(0,1fr)}.g .play{font-size:11px}}</style>
+<section class="card">
+<h2>4. 대화 내용</h2>
+<style>#player{position:sticky;top:0;z-index:2;background:var(--card);padding:8px 0}#media{width:100%;max-height:220px}#media.audio{height:44px}.tx{cursor:text}.play{cursor:pointer}.sp{text-decoration:underline wavy #e5484d;text-underline-offset:3px}.edit textarea{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--ac);border-radius:8px;padding:6px;resize:vertical}.edit .row{gap:4px;margin-top:4px}.edit button{padding:3px 8px}.ln.on{background:color-mix(in srgb,var(--ac) 14%,transparent)}.play{border:0;background:none;padding:0;text-align:left;color:var(--sub);font-size:13px}</style>
+<div class="sub">시간 앞의 ▶를 누르면 목소리가 들리고, 문장을 누르면 고칠 수 있습니다. 빨간 물결 밑줄은 맞춤법 확인이 필요한 단어입니다.</div>
+<div id="player"><video id="media" controls playsinline hidden></video><div class="row"><span class="sub" id="now" role="status"></span><button id="stop" hidden style="margin-left:auto">■ 정지</button></div></div>
+<div class="sub">노란색 호칭을 누르면 그 자리부터 아래까지 고칠 수 있습니다.</div>
+<div class="row" id="filters" style="margin:10px 0"></div>
+<div class="row" id="views" style="margin-bottom:10px"><span class="sub">결과 보기</span></div>
+<div class="g heads" id="heads" style="margin-top:8px"></div>
+<div id="lines"></div>
+</section>
+
+<section class="card">
+<h2>5. 저장</h2>
+<div class="row"><button class="p" id="save-txt">텍스트 파일 (.txt)</button><button class="p" id="save-xlsx">엑셀 파일 (.xlsx)</button></div>
+<div class="sub">지금 '결과 보기'에서 고른 열을 모든 화자의 대화와 함께 저장합니다. 통계는 텍스트 파일 윗부분, 엑셀의 '통계' 시트에 들어갑니다.</div>
+<div class="sub" id="savemsg" role="status"></div>
+</section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const COLORS=['#2f5bd0','#d0662f','#1f9a6d','#8b46c9','#c0392b','#0e8aa8','#9a7b12','#c2387a','#4a6b2a','#5b6170'];
+const COLS={a:'chunk-32',b:'chunk-64'};
+let view='ab';
+const shown=()=>view==='ab'?['a','b']:[view];
+let WRONG={},speakers=0,duration=0;
+const SPELL={'드릴께':'드릴게','할께':'할게','볼께':'볼게','줄께':'줄게','됬':'됐','할가요':'할까요','몇일':'며칠','어떻해':'어떡해','되요':'돼요','뵈요':'봬요','웬지':'왠지','왠만':'웬만','금새':'금세','어의없':'어이없','일일히':'일일이','곰곰히':'곰곰이'};
+const spellRe=new RegExp('([가-힣]*(?:'+Object.keys(SPELL).join('|')+')[가-힣]*)');
+const spell=text=>text.split(spellRe).filter(Boolean).map(t=>{
+  const k=Object.keys(SPELL).find(k=>t.includes(k));
+  return k?el('span',{className:'sp',textContent:t,title:'맞춤법 확인: '+t.replace(k,SPELL[k])}):t;
+});
+let editing=null;
+function commit(){
+  if(!editing)return;
+  const {i,c,draft,orig}=editing;editing=null;
+  const text=draft.trim();
+  if(text&&text!==orig){history.push(JSON.stringify(lines));lines[i][c]=split(text);(lines[i].edited??={})[c]=true;$('msg').textContent=lines[i].time+' 문장을 수정했습니다.'}
+}
+let lines=[],names=[],right={},history=[],filter=-1,pop=null;
+
+const split=text=>{
+  const keys=Object.keys(WRONG).sort((a,b)=>b.length-a.length);
+  return (keys.length?text.split(new RegExp('('+keys.join('|')+')')):[text]).filter(Boolean).map(t=>({t,bad:Object.hasOwn(WRONG,t)}));
+};
+const nameOf=i=>names[i].trim()||'화자'+(i+1);
+
+function replace(word,to,li=0,pi=0,once=false,col=null){
+  if(editing){commit();draw();$('msg').textContent='수정 중이던 문장을 저장했습니다. 한 번 더 눌러 주세요.';return}
+  if(!word||!to||word===to){$('msg').textContent='잘못된 말과 바른 말을 다르게 입력해 주세요.';return}
+  const before=JSON.stringify(lines);let n=0;
+  for(let i=li;i<lines.length;i++){
+    for(const c of once?[col]:['a','b']){
+      const out=[];
+      lines[i][c].forEach((p,j)=>{
+        const above=i===li&&c===col&&j<pi;
+        if(above||p.fixed||(once&&n)||!p.t.includes(word)){out.push(p);return}
+        p.t.split(word).forEach((bit,k,bits)=>{
+          if(bit)out.push({t:bit});
+          if(k<bits.length-1){
+            if(once&&n)out.push({t:word,bad:p.bad});else{out.push({t:to,fixed:true});n++;(lines[i].fix??={a:0,b:0})[c]++}
+          }
+        });
+      });
+      lines[i][c]=out;
+    }
+    if(once)break;
+  }
+  if(n){history.push(before);$('msg').textContent=`'${word}' → '${to}' ${n}곳을 바꿨습니다.`}
+  else $('msg').textContent=`'${word}'을(를) 찾지 못했습니다.`;
+  pop=null;draw();
+}
+
+function drawSpeakers(){
+  $('speakers').replaceChildren(...names.map((v,i)=>{
+    const inp=el('input',{value:v,placeholder:'화자'+(i+1)+' 이름'});
+    inp.setAttribute('aria-label','화자'+(i+1)+' 이름');
+    inp.oninput=()=>{names[i]=inp.value;draw()};
+    const n=lines.filter(l=>l.s===i).length;
+    return el('label',{className:'spk'},el('span',{className:'dot',style:'background:'+COLORS[i%COLORS.length]}),inp,el('span',{className:'sub',textContent:n+'회 발언'}));
+  }));
+}
+
+function draw(){
+  const found=Object.keys(WRONG).map(w=>[w,lines.flatMap(l=>[...l.a,...l.b]).filter(p=>p.bad&&p.t===w).length]).filter(x=>x[1]);
+  $('suspects').replaceChildren(...found.map(([w,n])=>{
+    const inp=el('input',{value:right[w]});inp.setAttribute('aria-label',w+'의 바른 호칭');
+    inp.oninput=()=>right[w]=inp.value;
+    return el('div',{className:'row sus'},el('mark',{textContent:w}),el('span',{className:'sub',textContent:n+'곳(두 결과 합)'}),'→',inp,el('button',{className:'p',textContent:'모두 바꾸기',onclick:()=>replace(w,inp.value.trim())}));
+  }));
+  if(!found.length)$('suspects').append(el('div',{className:'sub',textContent:'확인할 호칭이 없습니다.'}));
+  $('undo').disabled=!history.length;
+  $('filters').replaceChildren(...[-1,...Array(speakers).keys()].map(i=>el('button',{className:filter===i?'p':'',textContent:i<0?'전체':nameOf(i),onclick:()=>{filter=i;draw()}})));
+  $('views').replaceChildren(el('span',{className:'sub',textContent:'결과 보기'}),...[['ab','둘 다'],['a','chunk-32만'],['b','chunk-64만']].map(([v,t])=>el('button',{className:view===v?'p':'',textContent:t,ariaPressed:String(view===v),onclick:()=>{view=v;pop=null;draw()}})));
+  const cls=view==='ab'?'g':'g one';
+  $('heads').className=cls+' heads';
+  $('heads').replaceChildren(...['시간','화자',...shown().map(c=>COLS[c])].map(t=>el('div',{textContent:t})));
+  $('lines').replaceChildren();
+  lines.forEach((l,i)=>{
+    if(filter>=0&&l.s!==filter)return;
+    const cells=[];
+    shown().forEach(c=>{
+      const tx=el('div',{className:'tx'});
+      l[c].forEach((p,j)=>{
+        const open=e=>{e.stopPropagation();pop={i,j,c};draw()};
+        if(p.bad)tx.append(el('mark',{textContent:p.t,tabIndex:0,onclick:open,onkeydown:e=>{if(e.key==='Enter')open(e)}}));
+        else if(p.fixed)tx.append(el('mark',{className:'f',textContent:p.t}));
+        else tx.append(...spell(p.t));
+      });
+      tx.title='눌러서 수정';
+      tx.onclick=e=>{
+        if(e.target.closest('mark,.edit'))return;
+        commit();const t=lines[i][c].map(p=>p.t).join('');editing={i,c,draft:t,orig:t};pop=null;draw();
+      };
+      if(editing&&editing.i===i&&editing.c===c){
+        const area=el('textarea',{value:editing.draft,rows:4,ariaLabel:l.time+' '+COLS[c]+' 문장 수정'});
+        area.oninput=()=>editing.draft=area.value;
+        area.onkeydown=e=>{
+          if(e.isComposing)return;
+          if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();commit();draw()}
+          if(e.key==='Escape'){editing=null;draw()}
+        };
+        const btn=(text,fn,cls)=>el('button',{textContent:text,className:cls||'',onclick:e=>{e.stopPropagation();fn();draw()}});
+        tx.replaceChildren(el('div',{className:'edit'},area,el('div',{className:'row'},btn('저장',commit,'p'),btn('취소',()=>editing=null))));
+      }
+      cells.push(tx);
+    });
+    const time=el('button',{className:'play',ariaLabel:l.time+'부터 듣기',onclick:()=>play(i)},el('i',{textContent:'▶ '}),l.time);
+    const who=el('span',{className:'who',style:'color:'+COLORS[l.s%COLORS.length],textContent:nameOf(l.s)});
+    const row=el('div',{className:cls+' ln'+(playing===i?' on':'')},time,who,...cells);
+    if(pop&&pop.i===i){
+      const w=l[pop.c][pop.j].t,inp=el('input',{value:right[w]});
+      const act=(text,fn,primary)=>el('button',{textContent:text,className:primary?'p':'',onclick:e=>{e.stopPropagation();fn()}});
+      row.append(el('div',{id:'pop',className:'row'},w+' →',inp,
+        act('여기부터 아래 모두',()=>replace(w,inp.value.trim(),i,pop.j,false,pop.c),true),
+        act('이곳만',()=>replace(w,inp.value.trim(),i,pop.j,true,pop.c)),
+        act('닫기',()=>{pop=null;draw()})));
+    }
+    row.dataset.i=i;$('lines').append(row);
+  });
+  $('lines').querySelector('textarea')?.focus();
+}
+
+function show(){$('result').hidden=false;drawSpeakers();draw()}
+let timer;
+const media=$('media');let url=null,endAt=null,playing=-1,token=0;
+const sec=t=>t.split(':').reduce((a,b)=>a*60+ +b,0);
+function mark(){document.querySelectorAll('.ln').forEach(r=>r.classList.toggle('on',+r.dataset.i===playing))}
+function stop(){token++;playing=-1;endAt=null;media.pause();$('stop').hidden=true;$('now').textContent='';mark()}
+function play(i){
+  stop();const my=token,l=lines[i];playing=i;mark();$('stop').hidden=false;
+  endAt=l.end;media.currentTime=l.start;
+  $('now').textContent=`${l.time} ${nameOf(l.s)} 재생 중`;
+  media.play().catch(()=>{if(my===token){stop();$('now').textContent='이 파일은 재생할 수 없습니다.'}});
+}
+media.ontimeupdate=()=>{if(endAt!==null&&media.currentTime>=endAt)stop()};
+media.onended=stop;
+$('stop').onclick=stop;
+const Q=location.search;
+const api=async(path,opt)=>{const r=await fetch(path+Q,opt),d=await r.json();if(!r.ok)throw new Error(d.error);return d};
+const busy=on=>{$('go').disabled=on;$('file').disabled=on};
+const say=(text,pct)=>{$('prog').hidden=false;$('step').textContent=text;if(pct!==undefined)$('bar').value=pct};
+let fileType='';
+async function pick(f){
+  stop();$('result').hidden=true;busy(true);$('fname').textContent=f.name;fileType=f.type;say('파일 불러오는 중',0);
+  media.removeAttribute('src');media.load();media.hidden=true;
+  try{
+    await api('/upload',{method:'POST',headers:{'X-Name':encodeURIComponent(f.name)},body:f});
+    $('prog').hidden=true;busy(false);
+  }catch(e){say('파일을 불러오지 못했습니다. '+e.message);$('file').disabled=false}
+}
+$('file').onchange=e=>{const f=e.target.files[0];if(f)pick(f);e.target.value=''};
+const drop=$('drop');
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('on')};
+drop.ondragleave=()=>drop.classList.remove('on');
+window.ondragover=e=>e.preventDefault();
+window.ondrop=e=>e.preventDefault();
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('on');const f=e.dataTransfer.files[0];if(f&&!$('file').disabled)pick(f)};
+const clockTime=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+':':'')+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function result(r){
+  WRONG=r.wrong;right={...WRONG};duration=r.duration;
+  lines=r.lines.map(l=>({time:clockTime(l.start),start:l.start,end:l.end,s:l.s,a:split(l.a),b:split(l.b)}));
+  speakers=Math.max(...lines.map(l=>l.s))+1;names=Array(speakers).fill('');
+  history=[];filter=-1;pop=null;editing=null;view='ab';$('msg').textContent='';
+  media.src='/media'+Q;media.hidden=false;media.className=fileType.startsWith('video')?'':'audio';
+  show();
+}
+$('go').onclick=async()=>{
+  if(!$('count').validity.valid){say('대화 인원은 1~10 사이의 숫자로 입력해 주세요.',0);return}
+  if(lines.length&&!$('result').hidden&&history.length&&!confirm('지금까지 고친 내용이 사라집니다. 다시 분석할까요?'))return;
+  stop();$('result').hidden=true;busy(true);say('준비 중',0);
+  const words=['w-name','w-title','w-product'].flatMap(id=>$(id).value.split(',')).map(s=>s.trim()).filter(Boolean);
+  try{
+    await api('/analyze',{method:'POST',body:JSON.stringify({count:+$('count').value||0,words})});
+    for(;;){
+      await new Promise(r=>setTimeout(r,500));
+      const j=await api('/progress');
+      if(j.error)throw new Error(j.error);
+      if(!j.running){result(j.result);say(`분석 완료 · 화자 ${speakers}명 · 문장 ${lines.length}개`,100);break}
+      say(`${j.step} ${j.pct}%`,j.pct);
+    }
+  }catch(e){say('분석하지 못했습니다. '+e.message,0)}
+  busy(false);
+};
+$('manual').onclick=()=>replace($('find').value.trim(),$('rep').value.trim());
+$('undo').onclick=()=>{if(history.length){lines=JSON.parse(history.pop());pop=null;editing=null;$('msg').textContent='한 단계 되돌렸습니다.';draw()}};
+
+const clock=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+':':'')+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function stats(){
+  const n=lines.length;
+  const lens=lines.map(l=>l.end-l.start);
+  const total=lens.reduce((a,b)=>a+b,0);
+  const who=[...new Set(lines.map(l=>l.s))].sort();
+  const cols=shown(),text=(l,c)=>l[c].map(p=>p.t).join('');
+  const now=new Date(),two=v=>String(v).padStart(2,'0');
+  return [
+    ['[기본 정보]'],
+    ['파일 이름',$('fname').textContent],
+    ['분석 날짜',`${now.getFullYear()}-${two(now.getMonth()+1)}-${two(now.getDate())}`],
+    ['전체 길이',clock(duration)],
+    ['참여 인원',who.length+'명'],
+    ['화자 이름',who.map(nameOf).join(', ')],
+    [],
+    ['[화자별 통계]'],
+    ['화자','발언 시간','비율','발언 횟수','평균 발언 시간','최장 발언 시간'],
+    ...who.map(s=>{
+      const own=lens.filter((_,i)=>lines[i].s===s),sum=own.reduce((a,b)=>a+b,0);
+      return [nameOf(s),clock(sum),Math.round(sum/total*100)+'%',own.length+'회',clock(sum/own.length),clock(Math.max(...own))];
+    }),
+    [],
+    ['[받아쓰기 점검]'],
+    ['항목',...cols.map(c=>COLS[c])],
+    ['바꾸기로 고친 곳',...cols.map(c=>lines.reduce((a,l)=>a+(l.fix?.[c]||0),0))],
+    ['직접 수정한 문장',...cols.map(c=>lines.filter(l=>l.edited?.[c]).length)],
+    ['맞춤법 확인 필요 단어',...cols.map(c=>lines.reduce((a,l)=>a+text(l,c).split(spellRe).filter((_,i)=>i%2).length,0))],
+    ['32·64 결과가 다른 문장',`${lines.filter(l=>text(l,'a')!==text(l,'b')).length} / ${n}`]
+  ];
+}
+function rows(){
+  if(editing){commit();draw()}
+  return [['시간','화자',...shown().map(c=>COLS[c])],...lines.map(l=>[l.time,nameOf(l.s),...shown().map(c=>l[c].map(p=>p.t).join(''))])];
+}
+const baseName=()=>$('fname').textContent.replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,' ')+'_받아쓰기';
+async function save(kind){
+  const data=rows();
+  $('savemsg').textContent='저장할 위치를 골라 주세요.';
+  try{
+    const r=await api('/save',{method:'POST',body:JSON.stringify({kind,name:baseName(),stats:stats(),rows:data})});
+    $('savemsg').textContent=r.status==='ok'?'저장했습니다.':r.status==='cancel'?'저장을 취소했습니다.':'저장하지 못했습니다. '+r.message;
+  }catch(e){$('savemsg').textContent='저장하지 못했습니다. '+e.message}
+}
+$('save-txt').onclick=()=>save('txt');
+$('save-xlsx').onclick=()=>save('xlsx');
+window.appReady=true;
+</script>
+</body>
+</html>

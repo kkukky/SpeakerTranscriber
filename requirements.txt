@@ -1,0 +1,6 @@
+sherpa-onnx==2.0.4
+numpy
+imageio-ffmpeg
+openpyxl
+pywebview
+pyinstaller
